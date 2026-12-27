@@ -33,20 +33,47 @@ operativo di processare altri eventi.
 readability and convention.
 */
 
-void	ft_send_bits(int pid, char i)
+int	ft_send_bits(int pid, char i)
 {
 	int	bit;
+	int	sent;
 
 	bit = 0;
 	while (bit < 8)
 	{
 		if ((i & (0x01 << bit)) != 0)
-			kill(pid, SIGUSR1);
+			sent = kill(pid, SIGUSR1);
 		else
-			kill(pid, SIGUSR2);
-		wait_for_ack();
+			sent = kill(pid, SIGUSR2);
+		if (sent == -1 || !wait_for_ack())
+			return (0);
 		bit++;
 	}
+	return (1);
+}
+
+/*
+Reads the PID, accepting only digits. kill() with 0 or a negative PID would
+send the signal to whole groups of processes, so those are refused.
+Returns 0 if the PID is not valid.
+*/
+static int	ft_read_pid(char *str)
+{
+	int	i;
+
+	i = 0;
+	while (ft_isdigit(str[i]))
+		i++;
+	if (i == 0 || i > 9 || str[i] != '\0')
+		return (0);
+	return (ft_atoi(str));
+}
+
+static int	ft_fail(char *msg)
+{
+	ft_printf("\033[91mError: %s\033[0m\n", msg);
+	ft_printf("\033[33mTry: ./client <PID> <MESSAGE>\033[0m\n");
+	return (1);
 }
 
 /*
@@ -62,23 +89,20 @@ int	main(int argc, char **argv)
 	int	pid;
 	int	i;
 
+	if (argc != 3)
+		return (ft_fail("wrong format."));
+	pid = ft_read_pid(argv[1]);
+	if (pid == 0)
+		return (ft_fail("invalid PID."));
 	install_ack_handler();
 	i = 0;
-	if (argc == 3)
+	while (argv[2][i] != '\0')
 	{
-		pid = ft_atoi(argv[1]);
-		while (argv[2][i] != '\0')
-		{
-			ft_send_bits(pid, argv[2][i]);
-			i++;
-		}
-		ft_send_bits(pid, '\n');
+		if (!ft_send_bits(pid, argv[2][i]))
+			return (ft_fail("the server is not answering."));
+		i++;
 	}
-	else
-	{
-		ft_printf("\033[91mError: wrong format.\033[0m\n");
-		ft_printf("\033[33mTry: ./client <PID> <MESSAGE>\033[0m\n");
-		return (1);
-	}
+	if (!ft_send_bits(pid, '\n'))
+		return (ft_fail("the server is not answering."));
 	return (0);
 }
