@@ -38,13 +38,24 @@ void	ack_handler(int sig)
 /* Using `while (!g_ack) pause();` can lead to a race condition:
  * if the signal arrives after checking !g_ack but before pause() is called,
  * the process might block indefinitely because the ack was already consumed.
- * A more robust POSIX approach is to block the signal and use sigsuspend()
- * to wait atomically, avoiding this race window. */
-void	wait_for_ack(void)
+ * usleep() is woken up by the signal just like pause(), but if the signal
+ * slips in before it, we only lose ACK_CHECK_US microseconds.
+ * After ACK_MAX_CHECKS checks without an answer the server is considered gone.
+ * Returns 1 if the ack arrived, 0 otherwise. */
+int	wait_for_ack(void)
 {
-	while (!g_ack)
-		pause();
+	int	checks;
+
+	checks = 0;
+	while (!g_ack && checks < ACK_MAX_CHECKS)
+	{
+		usleep(ACK_CHECK_US);
+		checks++;
+	}
+	if (!g_ack)
+		return (0);
 	g_ack = 0;
+	return (1);
 }
 
 void	send_ack(pid_t client_pid)
@@ -100,6 +111,8 @@ void	install_server_signal_handlers(void (*handler)(int, siginfo_t *,
 	sa.sa_sigaction = handler;
 	sa.sa_flags = SA_SIGINFO;
 	sigemptyset(&sa.sa_mask);
+	sigaddset(&sa.sa_mask, SIGUSR1);
+	sigaddset(&sa.sa_mask, SIGUSR2);
 	sigaction(SIGUSR1, &sa, NULL);
 	sigaction(SIGUSR2, &sa, NULL);
 }

@@ -18,13 +18,21 @@
  * Reconstructs a character from incoming SIGUSR1 and SIGUSR2 signals.
  * SIGUSR1 represents a bit value of 1, SIGUSR2 a bit value of 0.
  * When 8 bits are received, prints the resulting character.
+ * If a new client shows up, the bits left by an interrupted one are dropped.
  */
 void	ft_handler(int signal, siginfo_t *info, void *context)
 {
-	static int	bit;
-	static int	i;
+	static int		bit;
+	static int		i;
+	static pid_t	client;
 
 	(void)context;
+	if (info->si_pid != client)
+	{
+		client = info->si_pid;
+		bit = 0;
+		i = 0;
+	}
 	if (signal == SIGUSR1)
 		i |= (0x01 << bit);
 	bit++;
@@ -61,7 +69,7 @@ int	main(int argc, char **argv)
 	{
 		ft_printf("\033[91mError: wrong format.\033[0m\n");
 		ft_printf("\033[33mTry: ./server\033[0m\n");
-		return (0);
+		return (1);
 	}
 	pid = getpid();
 	ft_printf("\033[94mPID\033[0m \033[96m->\033[0m %d\n", pid);
